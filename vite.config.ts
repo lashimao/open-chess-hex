@@ -121,7 +121,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,wasm,mp3}', 'data/openings.json', 'data/puzzles/index.json'],
         // other piece and sound sets, and scripts the app's languages don't use, load on demand
         // og.png is only for link previews
-        globIgnores: ['og.png', '**/assets/pieces-*/**',...otherSoundSets.map((d) => `**/sounds/${d}/**`), '**/*-{cyrillic,cyrillic-ext,vietnamese}-*.woff2'],
+        globIgnores: ['og.png', 'stockfish/stockfish-19-single.wasm', '**/assets/pieces-*/**',...otherSoundSets.map((d) => `**/sounds/${d}/**`), '**/*-{cyrillic,cyrillic-ext,vietnamese}-*.woff2'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         importScripts: ['sw-warm.js'],
         manifestTransforms: [
@@ -132,6 +132,12 @@ export default defineConfig({
           },
         ],
         runtimeCaching: [
+          {
+            // The full NNUE ships in one large WASM file. Cache it after the first game.
+            urlPattern: /\/stockfish\/stockfish-19-single\.wasm$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'stockfish-19-full-v1', expiration: { maxEntries: 1 } },
+          },
           {
             // puzzle buckets are ~0.5 MB each: keep the cached copy instead of refetching it on every
             // first open (stale-while-revalidate did); a regenerated bucket is picked up after a month

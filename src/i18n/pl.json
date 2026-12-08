@@ -128,6 +128,8 @@
     "confirmResign": "Czy na pewno chcesz się poddać?",
     "record": "Twój bilans: {{w}} wygr. · {{d}} rem. · {{l}} przegr.",
     "autoFlip": "Odwracaj szachownicę po każdym ruchu",
+    "hexMode": "Ulepszenia Hex",
+    "hexModeHint": "Od następnej partii. Wybieraj ulepszenia w 1-3, 2-3 i 3-3.",
     "assistOpt": {
       "eval": "Pasek oceny",
       "threats": "Strzałki zagrożeń",

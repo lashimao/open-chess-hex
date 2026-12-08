@@ -128,6 +128,8 @@
     "confirmResign": "Vuoi davvero abbandonare?",
     "record": "Il tuo bilancio: {{w}} V · {{d}} P · {{l}} S",
     "autoFlip": "Ruota la scacchiera a ogni turno",
+    "hexMode": "Potenziamenti Hex",
+    "hexModeHint": "Vale dalla prossima partita. Scegli in 1-3, 2-3 e 3-3.",
     "assistOpt": {
       "eval": "Barra di valutazione",
       "threats": "Frecce di minaccia",

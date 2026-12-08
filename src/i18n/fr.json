@@ -128,6 +128,8 @@
     "confirmResign": "Voulez-vous vraiment abandonner ?",
     "record": "Votre bilan : {{w}} V · {{d}} N · {{l}} D",
     "autoFlip": "Retourner l’échiquier à chaque tour",
+    "hexMode": "Optimisations Hex",
+    "hexModeHint": "Dès la prochaine partie. Choisis une optimisation en 1-3, 2-3 et 3-3.",
     "assistOpt": {
       "eval": "Barre d’évaluation",
       "threats": "Flèches de menace",

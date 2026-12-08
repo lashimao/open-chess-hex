@@ -8,7 +8,7 @@ import { botName, resolveBot, type Bot } from './bots'
 import { BotGrid, BotRow, ColorPicker, type ColorChoice } from './BotGrid'
 import { CHALLENGE_BOTS, DEFAULT_BOT, STANDARD_BOTS } from './standardBots'
 import { CHALLENGES, challengeClock } from './challenges'
-import { clearLiveGame, loadLiveGame } from './liveGame'
+import { clearLiveGame, loadOrMigrateBotGame } from './liveGame'
 import { useReplaceSaved } from './ReplaceSaved'
 import { botGameUrl, resumeUrl } from './resume'
 import { SetupLayout } from './SetupLayout'
@@ -99,7 +99,7 @@ export default function PlayHub() {
   const [timeOpen, setTimeOpen] = useState(false)
   const [assistOpen, setAssistOpen] = useState(false)
   const record = useBotRecord(selected.id)
-  const [live, setLive] = useState(() => loadLiveGame('bot'))
+  const [live, setLive] = useState(loadOrMigrateBotGame)
   const liveBot = live?.botId ? savedBot(live.botId, cloneBots) : undefined
   const hasSaved = !!(live && liveBot)
   // a challenge may fix the start position and the user's side
@@ -108,12 +108,14 @@ export default function PlayHub() {
   // a challenge that needs a clock gets one when none was picked
   const clockTc = challengeClock(selected.challenge, tc) ?? tc
   const timeLabel = clockTc === 'none' ? t('play.noTime') : timeControl(clockTc).label
+  const hex = useSettings((s) => s.hexMode)
+  const supportsHex = tab === 'bots' && !selected.challenge
   const helps = Object.values(useSettings((s) => s.assist)).filter(Boolean).length
 
   const { guard, sheet: replaceSheet } = useReplaceSaved()
   const begin = () => {
     clearLiveGame('bot')
-    nav(botGameUrl(selected.id, { color: side, tc: clockTc, fen: startFen }))
+    nav(botGameUrl(selected.id, { color: side, tc: clockTc, fen: startFen, hex: supportsHex && hex }))
   }
   // a new game replaces the saved one even against the same bot (that one is continued from its card): always ask
   const start = () => (hasSaved ? guard(selected.id, begin, { sameBot: true }) : begin())
@@ -286,7 +288,7 @@ export default function PlayHub() {
         </button>
       </Sheet>
       <Sheet open={assistOpen} onClose={() => setAssistOpen(false)} title={t('play.assist')}>
-        <AssistToggles />
+        <AssistToggles hex={supportsHex} />
         <button className="btn mt-4 w-full" onClick={() => setAssistOpen(false)}>
           {t('common.close')}
         </button>

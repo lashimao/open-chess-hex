@@ -128,6 +128,8 @@
     "confirmResign": "确定要认输吗？",
     "record": "你的战绩：{{w}} 胜 · {{d}} 和 · {{l}} 负",
     "autoFlip": "每回合翻转棋盘",
+    "hexMode": "海克斯模式",
+    "hexModeHint": "下一局生效，在 1-3、2-3、3-3 选卡。",
     "assistOpt": {
       "eval": "评估条",
       "threats": "威胁箭头",

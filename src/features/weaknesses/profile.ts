@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import type { GameRow } from '../../db/db'
 import { isEndgame } from '../../chess/tactics'
-import { parseGame } from '../review/analyze'
+import { parseSavedGame } from '../review/analyze'
 import { explainPly, explanationTheme, type Theme } from '../review/explain'
 import { localDay } from '../../i18n/format'
 
@@ -89,7 +89,7 @@ function readGame(game: GameRow): GameMistakes {
   if (!review || !game.userColor) return null
   let parsed
   try {
-    parsed = parseGame(game.pgn)
+    parsed = parseSavedGame(game)
   } catch {
     return null
   }

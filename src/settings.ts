@@ -55,6 +55,7 @@ export interface Settings {
   haptics: boolean
   reviewDepth: number
   assist: AssistSettings
+  hexMode: boolean
   /** optional personal token: the Lichess opening explorer requires one */
   lichessToken: string
   set: (patch: Partial<Omit<Settings, 'set'>>) => void
@@ -77,6 +78,7 @@ export const useSettings = create<Settings>()(
       haptics: true,
       reviewDepth: 14,
       assist: { eval: false, threats: false, suggest: false, feedback: true, engine: false },
+      hexMode: false,
       lichessToken: '',
       set: (patch) => set(patch),
     }),

@@ -281,6 +281,7 @@ export function Sheet({
   label,
   children,
   returnFocus,
+  wide = false,
 }: {
   open: boolean
   onClose: () => void
@@ -288,6 +289,7 @@ export function Sheet({
   /** accessible name when there is no visible title */
   label?: string
   children: ReactNode
+  wide?: boolean
   /** where focus goes on close when the control that opened the sheet no longer exists */
   returnFocus?: () => HTMLElement | null | undefined
 }) {
@@ -363,7 +365,9 @@ export function Sheet({
       onClose={() => latest.current.open && requestClose()}
       onPointerDown={(e) => (pressedOutside.current = outside(e))}
       onClick={(e) => pressedOutside.current && outside(e) && requestClose()}
-      className={`mx-0 mt-auto mb-0 max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-xl border-0 bg-panel p-5 pb-[calc(1.25rem+var(--inset-bottom))] text-fg shadow-[0_12px_32px_rgb(0_0_0/0.35)] sm:m-auto sm:max-w-[420px] sm:rounded-xl sm:pb-5 ${SHEET_MOTION}`}
+      className={`max-h-[85dvh] overflow-y-auto overscroll-contain border-0 bg-panel p-5 text-fg shadow-[0_12px_32px_rgb(0_0_0/0.35)] ${wide
+        ? 'fixed inset-0 m-auto h-fit w-[calc(100%_-_1rem)] max-w-[55rem] rounded-xl'
+        : 'mx-0 mt-auto mb-0 w-full max-w-full rounded-t-xl pb-[calc(1.25rem+var(--inset-bottom))] sm:m-auto sm:max-w-[420px] sm:rounded-xl sm:pb-5'} ${SHEET_MOTION}`}
     >
       {mounted && (
         <>

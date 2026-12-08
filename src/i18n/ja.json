@@ -128,6 +128,8 @@
     "confirmResign": "本当に投了しますか？",
     "record": "あなたの成績：{{w}} 勝 · {{d}} 分 · {{l}} 敗",
     "autoFlip": "毎手、盤を反転する",
+    "hexMode": "ヘクスオーグメント",
+    "hexModeHint": "次の対局から有効。1-3、2-3、3-3でカードを選びます。",
     "assistOpt": {
       "eval": "評価バー",
       "threats": "脅威の矢印",

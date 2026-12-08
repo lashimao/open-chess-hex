@@ -17,3 +17,4 @@ playwright-report
 *.tsbuildinfo
 dev-dist
 todo.md
+artifacts/

@@ -1,0 +1,7 @@
+Open Chess 0.13.1 source commit 57d6f74e40cba246ad0ada2bd66c509386be02dd
+https://github.com/jupiutrera/open-chess/tree/57d6f74e40cba246ad0ada2bd66c509386be02dd
+Native Stockfish 19
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+https://github.com/official-stockfish/Stockfish/tree/sf_19
+Factory variant engine from Open Chess
+https://github.com/jupiutrera/open-chess/tree/57d6f74e40cba246ad0ada2bd66c509386be02dd/engines/fairy-stockfish

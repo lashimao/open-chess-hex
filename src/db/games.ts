@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, put, type GameRow, type GameSource } from './db'
 import { uid } from '../chess/util'
 import { latestOpening } from '../features/openings/openingsData'
+import type { HexRun } from '../features/hex/run'
 import { variantPgn } from '../features/variants/pgn'
 
 interface SaveGameBase {
@@ -16,6 +17,7 @@ interface SaveGameBase {
   botId?: string
   timeControl?: string
   termination?: string
+  hex?: HexRun
 }
 
 /** A variant game: chess.js can't hold it, so its moves come as the rules library gave them. */
@@ -48,6 +50,7 @@ export async function saveGame(input: SaveGameInput): Promise<GameRow> {
   if (input.whiteElo) headers.push(['WhiteElo', String(input.whiteElo)])
   if (input.blackElo) headers.push(['BlackElo', String(input.blackElo)])
   if (input.timeControl) headers.push(['TimeControl', input.timeControl])
+  if (input.hex) headers.push(['Event', 'Open Chess · Hex Augments'])
   if (input.termination) headers.push(['Termination', input.termination])
   let pgn: string
   let opening: string | undefined
@@ -59,7 +62,7 @@ export async function saveGame(input: SaveGameInput): Promise<GameRow> {
     const c = input.chess
     for (const [k, value] of headers) c.setHeader(k, value)
     // the openings book is standard chess: variant games have none
-    opening = await openingName(c)
+    if (!input.hex) opening = await openingName(c)
     pgn = c.pgn()
   }
   const row: Omit<GameRow, 'updatedAt'> = {
@@ -76,6 +79,7 @@ export async function saveGame(input: SaveGameInput): Promise<GameRow> {
     timeControl: input.timeControl,
     date: Date.now(),
     opening,
+    ...(input.hex ? { hex: input.hex } : {}),
     ...(input.variant ? { variant: input.variant.id, moves: input.variant.moves, startFen: input.variant.startFen } : {}),
   }
   return put<GameRow>('games', row)

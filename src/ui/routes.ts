@@ -1,5 +1,5 @@
 import { createElement, lazy, type ComponentType, type ReactElement } from 'react'
-import { matchPath, useParams, type Params } from 'react-router-dom'
+import { matchPath, Navigate, useParams, type Params } from 'react-router-dom'
 import type { AppIconName } from './AppIcon'
 import { NotFound } from './NotFound'
 import { Home } from '../features/home/Home'
@@ -85,6 +85,7 @@ export const APP_ROUTES: AppRoute[] = [
     section: (p) => (p.botId?.startsWith('league-') ? '/league' : '/play'),
     skeleton: 'board',
   },
+  { path: 'hex', element: () => createElement(Navigate, { to: '/play?bot=stockfish', replace: true }), section: '/play', skeleton: 'hub' },
   { path: 'play/local', element: page(PlayLocal), title: 'play.local', section: '/play', skeleton: 'board' },
   { path: 'variants/:id', element: page(VariantSetup), title: (p) => `variants.v.${p.id}.name`, section: '/variants', skeleton: 'hub' },
   { path: 'variants/:id/play', element: page(VariantPlay), title: (p) => `variants.v.${p.id}.name`, section: '/variants', skeleton: 'board' },

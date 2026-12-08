@@ -13,7 +13,7 @@ import { MoveList } from '../../board/MoveList'
 import { EvalBar, EvalStrip } from '../../board/EvalBar'
 import { uciArrow } from '../../board/shapes'
 import { EvalGraph } from './EvalGraph'
-import { analyzeGame, getGame, parseGame } from './analyze'
+import { analyzeGame, getGame, historyThrough, parseSavedGame } from './analyze'
 import { BAD_QUALITIES, KEY_QUALITIES, isBestLike, repetitionDraws, retryAccepted, terminalScore, type MoveReview } from './classify'
 import { capturedPieces, moveNumbering, playUci, uciOf } from '../../chess/util'
 import { playMoveSound, play } from '../../chess/sounds'
@@ -123,7 +123,7 @@ export default function Review() {
     }
   }, [game, depth])
 
-  const parsed = useMemo(() => (game && !game.variant ? parseGame(game.pgn) : null), [game])
+  const parsed = useMemo(() => (game && !game.variant ? parseSavedGame(game) : null), [game])
   const sans = useMemo(() => parsed?.moves.map((m) => m.san) ?? [], [parsed])
   const qualities = useMemo(() => game?.review?.moves.map((m) => m.quality), [game?.review])
   const review = game?.review
@@ -181,7 +181,10 @@ export default function Review() {
   // why the viewed move was bad; the line after it starts with the opponent's reply
   const { why, replyLine } = useMemo(() => {
     if (!review || !parsed || at === 0) return { why: null, replyLine: undefined }
-    return { why: explainPly(review, parsed.fens, at), replyLine: bestLineAt(review, at) }
+    const after = parsed.afterMoves?.[at - 1]
+    const cardChangedBoard = after !== undefined && after !== parsed.fens[at]
+    const fens = cardChangedBoard ? parsed.fens.map((fen, i) => i === at ? after : fen) : parsed.fens
+    return { why: explainPly(review, fens, at), replyLine: cardChangedBoard ? undefined : bestLineAt(review, at) }
   }, [review, parsed, at])
 
   const keyGoto = useCallback((p: number) => lineKeys.current?.(p) || goto(p), [goto])
@@ -334,15 +337,16 @@ export default function Review() {
     const uci = uciOf(m)
     let good = uci === current.bestUci && uci !== current.uci
     if (!good && uci !== current.uci) {
-      const moves = [...parsed.moves.slice(0, at - 1).map((x) => x.uci), uci]
+      const history = historyThrough(parsed, at - 1)
+      const moves = [...history.moves, uci]
       let after: Score
       try {
         // a mating or stalemating retry ends the game, so the engine has no lines to score it;
         // nor does a third repetition, which is a draw
         after =
           terminalScore(c.fen()) ??
-          (repetitionDraws([...parsed.fens.slice(0, at), c.fen()])[at] ? { cp: 0 } : null) ??
-          (await sharedEngine().search(c.fen(), { depth: 12, history: { startFen: parsed.startFen, moves } })).lines[0]?.score ?? { cp: 0 }
+          (repetitionDraws([...parsed.fens.slice(at - 1 - history.moves.length, at), c.fen()]).at(-1) ? { cp: 0 } : null) ??
+          (await sharedEngine().search(c.fen(), { depth: 12, history: { startFen: history.startFen, moves } })).lines[0]?.score ?? { cp: 0 }
       } catch {
         if (gen !== retryGen.current) return
         toast(t('review.retryFailed'), 'error')
@@ -508,6 +512,7 @@ export default function Review() {
                   </div>
                 )}
               </div>
+              {parsed.hexAt?.[at] && <p className="border-b border-line px-3 py-2 text-sm text-fg-3">{parsed.hexAt[at].join(' · ')}</p>}
               <MoveList
                 sans={sans}
                 ply={at}

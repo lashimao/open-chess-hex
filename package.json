@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "predev": "node scripts/copy-engine.mjs",
     "dev": "vite",
     "prebuild": "node scripts/copy-engine.mjs",
     "build": "tsc -b && vite build",
@@ -20,7 +21,6 @@
     "data:avatars": "node scripts/build-avatars.mjs",
     "data:sounds": "node scripts/build-sounds.mjs",
     "android": "npm run build && npx cap sync android",
-    "postinstall": "node scripts/copy-engine.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {

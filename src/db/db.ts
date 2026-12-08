@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { MoveReview } from '../features/review/classify'
 import type { PvLine } from '../engine/engine'
+import type { HexRun } from '../features/hex/run'
 import type { GameResult } from '../chess/types'
 
 /** Every synced row carries these. */
@@ -36,6 +37,8 @@ export interface GameRow extends SyncRow {
   moves?: string[]
   /** variant games: the start position */
   startFen?: string
+  /** Actual board snapshots and card actions for a Hex bot game. */
+  hex?: HexRun
   review?: {
     depth: number
     accuracy: { white: number; black: number }

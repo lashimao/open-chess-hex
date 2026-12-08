@@ -162,8 +162,11 @@ export function useAssist({
    */
   const historyAt = (f: string, ply: number | undefined) => {
     if (ply === undefined || !moves.length) return undefined
-    if (historyFens(moves)[ply] !== f) return undefined
-    return { startFen: moves[0].before, moves: moves.slice(0, ply).map(uciOf) }
+    const matching = ply === 0 ? moves[0].before : moves[ply - 1]?.after
+    if (matching !== f) return undefined
+    let start = Math.max(0, ply - 1)
+    while (start > 0 && moves[start - 1].after === moves[start].before) start--
+    return { startFen: moves[start].before, moves: moves.slice(start, ply).map(uciOf) }
   }
 
   const search = (f: string, ply: number | undefined, lines: number): Promise<PositionEval> => {
@@ -286,9 +289,11 @@ export function useAssist({
       // A move is graded with the game before it, as the review does: the opening book ends at
       // the first move out of it, and a missed chance follows the opponent's mistake. The stretch
       // starts after the last graded move, whose grade carries that context on.
-      const s = gradeStart(p, (n) => grades.current.has(gradeKey(moves[n - 1])), rateAll ? Infinity : GRADE_WINDOW)
+      let segmentStart = p - 1
+      while (segmentStart > 0 && moves[segmentStart - 1].after === moves[segmentStart].before) segmentStart--
+      const s = Math.max(segmentStart, gradeStart(p, (n) => grades.current.has(gradeKey(moves[n - 1])), rateAll ? Infinity : GRADE_WINDOW))
       const stretch = moves.slice(s, p)
-      const seed = s > 0 ? grades.current.get(gradeKey(moves[s - 1])) : undefined
+      const seed = s > segmentStart ? grades.current.get(gradeKey(moves[s - 1])) : undefined
       const keys = new Set(stretch.filter(waiting).map(gradeKey))
       for (const k of keys) rating.current.add(k)
       void (async () => {
@@ -296,7 +301,7 @@ export function useAssist({
         const [positions, isBook] = await Promise.all([Promise.all(fens.map((f, i) => evaluate(f, s + i))), bookChecker()])
         const inBook = (f: string, n: number) => n <= 30 && isBook(f)
         // still in the book: the move before says so, or every move before was theory
-        const book = seed !== undefined ? seed === 'book' : moves.slice(0, s).every((m, i) => inBook(m.after, i + 1))
+        const book = segmentStart === 0 && (seed !== undefined ? seed === 'book' : moves.slice(0, s).every((m, i) => inBook(m.after, i + 1)))
         const results = classifyMoves(
           positions,
           stretch.map((m) => ({ san: m.san, uci: uciOf(m) })),
@@ -322,6 +327,7 @@ export function useAssist({
   return {
     enabled,
     score: fresh?.score,
+    latestScore: current?.score,
     lines: fresh?.lines ?? [],
     threat: threat?.fen === fen ? threat.uci : null,
     /** feedback for a move, once rated */

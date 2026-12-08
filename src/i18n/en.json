@@ -128,6 +128,8 @@
     "confirmResign": "Are you sure you want to resign?",
     "record": "Your record: {{w}} W · {{d}} D · {{l}} L",
     "autoFlip": "Flip the board every turn",
+    "hexMode": "Hex Augments",
+    "hexModeHint": "Applies to the next game. Draft an augment at 1-3, 2-3 and 3-3.",
     "assistOpt": {
       "eval": "Evaluation bar",
       "threats": "Threat arrows",

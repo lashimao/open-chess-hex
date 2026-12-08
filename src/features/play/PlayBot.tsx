@@ -15,10 +15,10 @@ import { roleOf } from '../../chess/pieces'
 import type { Side } from '../../chess/types'
 import { useGame } from '../../chess/useGame'
 import { useClock } from '../../chess/useClock'
-import { START_FEN, capturedPieces, gameResultText, moveNumbering, parseUci, timeoutResult, uciLineToSan } from '../../chess/util'
+import { START_FEN, PIECE_VALUE, capturedPieces, uciOf, gameResultText, moveNumbering, parseUci, timeoutResult, uciLineToSan } from '../../chess/util'
 import { play } from '../../chess/sounds'
-import { sharedEngine, type SearchResult } from '../../engine/engine'
-import { botAcceptsDraw, botById, botMove, botName, resolveBot, type Bot } from './bots'
+import { sharedEngine, type PvLine, type SearchResult } from '../../engine/engine'
+import { botAcceptsDraw, botById, botMove, botName, budgetMs, FULL_STRENGTH, resolveBot, type Bot } from './bots'
 import { cloneBot, cloneMove } from '../clone/clone'
 import { db, type CloneRow } from '../../db/db'
 import { CHALLENGES, challengeClock, challengeMove, useChallenge, validPlies, type EloChange } from './challenges'
@@ -44,9 +44,13 @@ import { cloneWithHistory } from './game/cloneWithHistory'
 import { botMood, userOutcome } from './game/result'
 import { useBotChat } from './game/useBotChat'
 import { useBotTurn } from './game/useBotTurn'
+import { replyAllowance, replyBefore, STOCKFISH_PAUSE } from './game/replyPace'
 import { useGameEnd } from './game/useGameEnd'
 import { useLiveGameAutosave } from './game/useLiveGameAutosave'
 import { gradeBadge } from './game/gradeBadge'
+import { HexRules } from '../hex/HexRules'
+import { HexControls, HexStage } from '../hex/HexControls'
+import { newRun, opponentReplies, recentPosition, savedHexRun } from '../hex/run'
 
 /** The bot from the URL: a built-in one, or a clone read from the database. */
 export default function PlayBot() {
@@ -113,7 +117,13 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   }, [params, startFen, rules])
   const [userColor, setUserColor] = useState<'w' | 'b'>(() => resumed?.userColor ?? pickColor())
   const [orientation, setOrientation] = useState<Side>(userColor)
-  const game = useGame(startFen)
+  const canUseHex = !rated && !bot.challenge && !bot.clone && !bot.id.startsWith('league-')
+  const requestedHex = canUseHex && (resumed ? !!resumed.hex : params.get('hex') === '1')
+  const game = useGame(startFen, requestedHex ? () => new HexRules(savedHexRun(resumed?.hex) ?? newRun(startFen, userColor)) : undefined)
+  const hexRules = game.rules instanceof HexRules ? game.rules : undefined
+  const draft = hexRules?.run.draft
+  const draftPausesClock = useRef(false)
+  const prediction = useRef<{ afterBot: string; nextFen: string; history: {startFen: string; moves: string[]} } | null>(null)
   const [offering, setOffering] = useState(false)
   const [hint, setHint] = useState<DrawShape[]>([])
   const [confirmResign, setConfirmResign] = useState(false)
@@ -152,6 +162,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
       return saveGame({
         source: 'bot',
         chess: cloneWithHistory(game.chess),
+        hex: hexRules?.run,
         white: userColor === 'w' ? PLAYER.you : name,
         black: userColor === 'b' ? PLAYER.you : name,
         whiteElo: userColor === 'w' ? undefined : botElo,
@@ -174,7 +185,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   // put a resumed game back on the board, clock included
   useEffect(() => {
     if (!resumed) return
-    game.replay(resumed.sans, startFen)
+    if (!hexRules) game.replay(resumed.sans, startFen)
     if (resumed.clock) clock.restore(resumed.clock, game.chess.turn())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -201,16 +212,28 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   }, [moveCount])
 
   const { turn, liveFen } = game
+
+  useEffect(() => {
+    if (!clock.enabled || end) return
+    if (draft && clock.active) {
+      draftPausesClock.current = true
+      clock.stop()
+    } else if (!draft && draftPausesClock.current) {
+      draftPausesClock.current = false
+      clock.restore({ w: clock.left('w'), b: clock.left('b') }, turn)
+    }
+  }, [!!draft, clock.active, clock.enabled, clock.stop, clock.restore, clock.left, end, turn])
   // before both sides have moved, the game can be dropped without a result
   const canAbort = game.moves.length < 2
 
   // autosave after every move, and when the page is hidden or left (clock times)
   const autosave = useLiveGameAutosave('bot', {
-    position: liveFen,
+    position: draft ? `${liveFen}|${draft.shown.join(',')}|${draft.refreshed.join(',')}` : liveFen + (hexRules?.run.timeline.length ?? ''),
     skip: () => !!endRef.current || aborted.current,
     snapshot: () => {
-      const sans = game.chess.history()
-      if (!sans.length) return null
+      const rules = game.rules instanceof HexRules ? game.rules : undefined
+      const sans = rules ? [...rules.sans] : game.chess.history()
+      if (!sans.length && !rules) return null
       return {
         kind: 'bot',
         botId: bot.id,
@@ -218,6 +241,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
         tc: tc.id,
         fen: startFen !== START_FEN ? startFen : undefined,
         sans,
+        hex: rules?.run,
         clock: clock.enabled ? { w: clock.left('w'), b: clock.left('b') } : undefined,
         challenge: challenge.kind ? challenge.plies.current : undefined,
       }
@@ -228,7 +252,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
     },
   })
   // once there is a saved game, mark the URL so a reload picks it up instead of starting over it
-  const hasMoves = game.moves.length > 0
+  const hasMoves = game.moves.length > 0 || !!hexRules
   useEffect(() => {
     if (!hasMoves || endRef.current || (params.get('resume') && params.get('color') === userColor)) return
     setParams(
@@ -248,17 +272,66 @@ function PlayBotGame({ bot }: { bot: Bot }) {
 
   // bot to move
   const botTurn = useBotTurn({
-    position: liveFen,
+    position: liveFen + (draft ? '|draft' : ''),
     side: userColor === 'w' ? 'b' : 'w',
-    toMove: () => !endRef.current && turn !== userColor && !game.chess.isGameOver(),
+    toMove: () => !endRef.current && !draft && turn !== userColor && !game.chess.isGameOver(),
     isOver: () => !!endRef.current,
     tempo: bot.tempo,
+    pauseRange: bot.id === 'stockfish' ? STOCKFISH_PAUSE : undefined,
     clockLeft: () => (clock.enabled ? clock.left(turn) : undefined),
     think: async (alive) => {
       const botClock = clock.enabled ? { left: clock.left(turn), inc: tc.inc * 1000, base: tc.base * 1000 } : undefined
-      const history = { startFen: game.startFen, moves: game.moves }
+      const history = hexRules ? recentPosition(hexRules.run) : { startFen: game.startFen, moves: game.moves }
+      const rootMoves = hexRules && opponentReplies(hexRules.run)
+      if (bot.id === 'stockfish') {
+        const uciHistory = { startFen: history.startFen, moves: history.moves.map(uciOf) }
+        const budget = budgetMs(FULL_STRENGTH.movetime, botClock)
+        const legalMoves = new Chess(liveFen).moves({ verbose: true })
+          .filter((move) => !rootMoves || rootMoves.includes(uciOf(move)))
+        if (!legalMoves.length) return null
+        const legal = new Set(legalMoves.map(uciOf))
+        const engine = sharedEngine()
+        let lastLegalLine: string | undefined
+        const onInfo = (lines: PvLine[]) => {
+          const uci = lines[0]?.pv[0]
+          if (uci && legal.has(uci)) lastLegalLine = uci
+        }
+        let expired = false
+        const search = async () => {
+          const result = await engine.search(liveFen, { movetime: budget, history: uciHistory, rootMoves, onInfo })
+          if (!alive() || expired) return null
+          if (result.bestmove && legal.has(result.bestmove)) return result
+          // Retry from the complete board if a card changed the engine's history.
+          const retry = await engine.search(liveFen, { movetime: Math.min(budget, 180), rootMoves, onInfo })
+          return retry.bestmove && legal.has(retry.bestmove) ? retry : null
+        }
+        const result = await replyBefore(search().catch(() => null), replyAllowance(botClock?.left), () => {
+          expired = true
+          if (alive()) engine.stop()
+          return null
+        })
+        if (!alive()) return null
+        prediction.current = null
+        if (result?.bestmove && result.ponder) {
+          try {
+            const copy = new Chess(liveFen)
+            copy.move(parseUci(result.bestmove))
+            const afterBot = copy.fen()
+            copy.move(parseUci(result.ponder))
+            prediction.current = { afterBot, nextFen: copy.fen(),
+              history: { startFen: history.startFen, moves: [...uciHistory.moves, result.bestmove, result.ponder] } }
+          } catch { /* The next live move does not depend on a prediction. */ }
+        }
+        if (result?.bestmove) return result.bestmove
+        if (lastLegalLine) return lastLegalLine
+        // A failed engine must not stall the clock. Prefer a legal mate,
+        // then useful captures, if the engine never supplied a line.
+        const value = (move: typeof legalMoves[number]) => move.san.endsWith('#') ? 1000 :
+          move.captured ? 10 * PIECE_VALUE[move.captured] - PIECE_VALUE[move.piece] : 0
+        return uciOf(legalMoves.reduce((best, move) => value(move) > value(best) ? move : best))
+      }
       if (bot.clone) return cloneMove(bot.clone, sharedEngine(), liveFen, history, botClock)
-      if (!challenge.kind) return botMove(bot, sharedEngine(), liveFen, history, botClock)
+      if (!challenge.kind) return botMove(bot, sharedEngine(), liveFen, history, botClock, rootMoves)
       // count the user's move first (rating it when the rules need it), then play by the new state
       const state = await challenge.catchUp(sharedEngine(), history, userColor, announce, alive, botClock)
       return state && challengeMove(challenge.kind, sharedEngine(), liveFen, state, history, botClock)
@@ -266,19 +339,40 @@ function PlayBotGame({ bot }: { bot: Bot }) {
     onMove: (uci) => {
       const { from, to, promotion } = parseUci(uci)
       const m = game.move(from, to, promotion)
-      if (!m) return
+      if (!m) return false
       clock.press(turn)
       // the bot's own move never needs the engine: this counts it at once
       void challenge.catchUp(sharedEngine(), { startFen: game.startFen, moves: [...game.moves, m] }, userColor, announce)
     },
   })
   const { thinking } = botTurn
+  useEffect(() => {
+    if (bot.id !== 'stockfish' || turn !== userColor) return
+    const next = prediction.current
+    const engine = sharedEngine()
+    if (draft || end || hexRules?.run.marks.length || next?.afterBot !== liveFen) {
+      engine.cancelPonder()
+      return
+    }
+    const botClock = clock.enabled ? { left: clock.left(userColor === 'w' ? 'b' : 'w'), inc: tc.inc * 1000, base: tc.base * 1000 } : undefined
+    engine.startPonder(next.nextFen, budgetMs(FULL_STRENGTH.movetime, botClock), next.history)
+  }, [bot.id, turn, userColor, draft, end, liveFen, hexRules?.run.marks.length, clock.enabled, clock.left, tc.base, tc.inc])
 
   const flip = () => setOrientation((o) => (o === 'w' ? 'b' : 'w'))
   useBoardKeys({ ply: game.ply, total: game.moves.length, goto: game.goto, flip })
 
-  const userTurn = turn === userColor && game.atLive && !end
-  const help = useAssist({ assist, fen: game.fen, moves: game.moves, ply: game.ply, rate: userColor, userTurn, paused: thinking })
+  const userTurn = turn === userColor && game.atLive && !end && !draft
+  const opponentThinking = thinking || (bot.id === 'stockfish' && turn !== userColor && !draft && !end)
+  const help = useAssist({ assist, fen: game.fen, moves: game.moves, ply: game.ply, rate: userColor, userTurn, paused: opponentThinking })
+  const visibleScore = game.atLive ? (help.score ?? help.latestScore) : help.score
+  const hexHighlights = useMemo(() => {
+    if (!game.atLive || !hexRules) return undefined
+    const marks = hexRules.run.marks.map((mark) => [mark.square, `hex-mark-${mark.kind}`] as const)
+    const echoes = hexRules.run.echoes.map((echo) => [echo.square, echo.trap ? 'hex-mark-bait' : 'hex-mark-echo'] as const)
+    const beacons = hexRules.run.owned.flatMap((entry) => !entry.spent && entry.beacon ? [[entry.beacon, 'hex-mark-beacon'] as const] : [])
+    return marks.length || echoes.length || beacons.length
+      ? new Map<string, string>([...echoes, ...marks, ...beacons]) : undefined
+  }, [game.atLive, hexRules?.run.marks, hexRules?.run.echoes, hexRules?.run.owned])
 
   // the clock re-renders this screen every 100ms: keep the board's props stable so its memo holds
   // (help.lines is a new empty array on every render while the position is unevaluated)
@@ -334,7 +428,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   const onUserMove = (from: string, to: string, promotion?: string) => {
     // a premove fires before the end-of-game effect has seen a repetition or 50-move draw
     // the bot's reply just created: that game is over, so the move must not be played
-    if (!game.atLive || endRef.current || gameResultText(game.chess)) return
+    if (!game.atLive || endRef.current || draft || gameResultText(game.chess)) return
     const m = game.move(from, to, promotion)
     if (m) {
       setHint([])
@@ -343,7 +437,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   }
 
   const showHint = async () => {
-    if (turn !== userColor || endRef.current) return
+    if (turn !== userColor || endRef.current || draft) return
     // read the live game, not this render's state: it goes stale while the engine thinks
     const fen = game.chess.fen()
     const r = await sharedEngine().search(fen, { depth: 12 })
@@ -421,7 +515,11 @@ function PlayBotGame({ bot }: { bot: Bot }) {
     botChat.reset()
     clearLiveGame('bot')
     setTimeout(() => say('greet'), 500)
-    game.reset(startFen)
+    const newHex = canUseHex && useSettings.getState().hexMode
+    if (newHex) game.replaceRules(new HexRules(newRun(startFen, c)))
+    else game.reset(startFen)
+    draftPausesClock.current = false
+    prediction.current = null
     challenge.reset()
     clock.reset()
     setUserColor(c)
@@ -431,6 +529,8 @@ function PlayBotGame({ bot }: { bot: Bot }) {
       (p) => {
         p.set('color', c)
         p.delete('resume')
+        if (newHex) p.set('hex', '1')
+        else p.delete('hex')
         return p
       },
       { replace: true },
@@ -460,19 +560,21 @@ function PlayBotGame({ bot }: { bot: Bot }) {
   return (
     <>
       <GameAnnouncer moves={game.moves} result={end ? endAnnouncement(end, userColor, t) : null} />
+      {hexRules && <HexStage run={hexRules.run} />}
       <BoardLayout
-        above={assist.eval ? <EvalStrip score={help.score} orientation={orientation} /> : undefined}
+        above={assist.eval ? <EvalStrip score={visibleScore} orientation={orientation} /> : undefined}
         top={flipped ? userBar : botBar}
         bottom={flipped ? botBar : userBar}
-        evalBar={assist.eval ? <EvalBar score={help.score} orientation={orientation} /> : undefined}
+        evalBar={assist.eval ? <EvalBar score={visibleScore} orientation={orientation} /> : undefined}
         board={
           <Board
             fen={game.fen}
             orientation={orientation}
-            movable={end || !game.atLive ? 'none' : userColor}
+            movable={end || draft || !game.atLive ? 'none' : userColor}
             lastMove={game.lastMove}
             onMove={onUserMove}
             shapes={shapes}
+            highlights={hexHighlights}
             badge={badge}
             premoves
             outcome={end && game.atLive ? end : null}
@@ -503,6 +605,10 @@ function PlayBotGame({ bot }: { bot: Bot }) {
                 <BotTitle name={name} elo={challenge.elo} dynamic={!!rules?.dynamic} />
                 {/* the bot's lines are in its bubble over the board; here its story, or a challenge's rule (wrapped, it is the point) */}
                 <p className={`text-sm text-fg-2 ${bot.challenge ? 'line-clamp-3' : 'truncate'}`}>{localize(bot.bio, lang, `bots.${bot.id}.bio`)}</p>
+                {hexRules && !end && <HexControls rules={hexRules} onChange={(next) => {
+                  game.replaceRules(next)
+                  setHint([])
+                }} />}
               </BotCard>
             }
             extra={
@@ -582,7 +688,7 @@ function PlayBotGame({ bot }: { bot: Bot }) {
         />
       )}
       <Sheet open={assistOpen} onClose={() => setAssistOpen(false)} title={t('play.assist')}>
-        <AssistToggles />
+        <AssistToggles hex={canUseHex} />
       </Sheet>
       <ConfirmSheet
         open={confirmResign}

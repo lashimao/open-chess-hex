@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Side } from '../../../chess/types'
 import { toast } from '../../../ui/kit'
+import { samplePause } from './replyPace'
 
 export interface BotTurnOptions {
   /** the live position; a new one is a new turn */
@@ -14,10 +15,12 @@ export interface BotTurnOptions {
   isOver: () => boolean
   /** the bot's move in UCI; null when its search was superseded. `alive` turns false once the turn is abandoned. */
   think: (alive: () => boolean) => Promise<string | null>
-  /** plays the bot's answer */
-  onMove: (uci: string) => void
+  /** Plays the answer; false when the board could not accept it. */
+  onMove: (uci: string) => boolean | void
   /** how long the bot takes over a move, against the usual pause */
   tempo?: number
+  /** Minimum display time range for a move that has already been found. */
+  pauseRange?: readonly [number, number]
   /** the bot's time left (ms) when on a clock: it never pauses longer than a sixtieth of it */
   clockLeft?: () => number | undefined
 }
@@ -51,16 +54,16 @@ export function useBotTurn(options: BotTurnOptions) {
     setThinking(true)
     const started = performance.now()
     const left = o.clockLeft?.()
+    const minThink = samplePause(Math.random(), left, o.tempo, o.pauseRange)
     o.think(() => !cancelled)
       .then(async (uci) => {
-        const minThink = Math.min((350 + Math.random() * 500) * (o.tempo ?? 1), left !== undefined ? left / 60 : Infinity)
         const wait = Math.max(0, minThink - (performance.now() - started))
-        await new Promise((r) => setTimeout(r, wait))
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         if (cancelled) return
         // also when the game ended meanwhile: thinking pauses the assist engine
         setThinking(false)
         if (latest.current.isOver()) return
-        if (!uci) {
+        if (!uci || latest.current.onMove(uci) === false) {
           // the search was superseded (e.g. by a hint or a draw offer): think again, but an engine that keeps
           // answering nothing is a failure, not a superseded search
           if (++emptyAnswers.current < MAX_EMPTY_ANSWERS) {
@@ -72,7 +75,6 @@ export function useBotTurn(options: BotTurnOptions) {
           return
         }
         emptyAnswers.current = 0
-        latest.current.onMove(uci)
       })
       .catch(() => {
         if (cancelled) return

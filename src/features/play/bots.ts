@@ -300,7 +300,7 @@ export function resolveBot(id: string): BotRef | null {
 }
 
 /** From this rating up the bots play at full strength, thinking this long (ms). */
-export const FULL_STRENGTH = { elo: 3200, movetime: 1200 }
+export const FULL_STRENGTH = { elo: 3200, movetime: 700 }
 /** From this rating up Stockfish's own UCI_Elo limiter sets the strength; below it, weakParams. */
 export const LIMITER_FROM = 1350
 
@@ -450,10 +450,10 @@ export interface RankedMove {
 export async function rankMoves(
   engine: Engine,
   fen: string,
-  opts: { history?: GameHistory; depth?: number; movetime?: number } = {},
+  opts: { history?: GameHistory; depth?: number; movetime?: number; rootMoves?: readonly string[] } = {},
 ): Promise<{ moves: RankedMove[]; complete: boolean }> {
-  const legal = new Chess(fen).moves().length
-  const r = await engine.search(fen, { depth: opts.depth ?? 8, movetime: opts.movetime, multipv: legal, history: engineHistory(opts.history) })
+  const legal = opts.rootMoves?.length ?? new Chess(fen).moves().length
+  const r = await engine.search(fen, { depth: opts.depth ?? 8, movetime: opts.movetime, multipv: legal, history: engineHistory(opts.history), rootMoves: opts.rootMoves })
   const whiteToMove = fenTurn(fen) === 'w'
   const seen = new Set<string>()
   const moves: RankedMove[] = []
@@ -480,13 +480,14 @@ export async function playAtElo(
   history?: GameHistory,
   clock?: BotClock,
   style: PlayStyle = 'balanced',
+  rootMoves?: readonly string[],
 ): Promise<string | null> {
   const chess = new Chess(fen)
-  const legal = chess.moves({ verbose: true })
+  const legal = chess.moves({ verbose: true }).filter((move) => !rootMoves || rootMoves.includes(uciOf(move)))
   if (!legal.length) return null
   const hist = engineHistory(history)
   if (elo >= FULL_STRENGTH.elo) {
-    const r = await engine.search(fen, { movetime: budgetMs(FULL_STRENGTH.movetime, clock), history: hist })
+    const r = await engine.search(fen, { movetime: budgetMs(FULL_STRENGTH.movetime, clock), history: hist, rootMoves })
     return r.bestmove
   }
   if (elo >= LIMITER_FROM) {
@@ -494,21 +495,22 @@ export async function playAtElo(
     const budget = budgetMs(limiterMovetime(elo), clock)
     // on the clock a style splits the same time between its pick and the look at every move
     const movetime = styled && clock ? budget * 0.6 : budget
-    const r = await engine.search(fen, { movetime, elo, history: hist })
+    const r = await engine.search(fen, { movetime, elo, history: hist, rootMoves })
     if (!styled || !r.bestmove) return r.bestmove
     // a quick look at every move, to find the ones as good as its pick
-    const ranked = await rankMoves(engine, fen, { history, movetime: clock ? budget * 0.4 : 400 })
+    const ranked = await rankMoves(engine, fen, { history, movetime: clock ? budget * 0.4 : 400, rootMoves })
     if (!ranked.moves.length) return r.bestmove
     return pickStyled(fen, ranked.moves, r.bestmove, style, styleMargin(elo, style))
   }
 
-  const mate = mateInOne(fen)
+  const allowedMate = rootMoves && legal.find((move) => move.san.endsWith('#'))
+  const mate = rootMoves ? (allowedMate ? uciOf(allowedMate) : null) : mateInOne(fen)
   if (mate) return mate
   const p = weakParams(elo)
   if (Math.random() < p.randomP) {
     return uciOf(legal[Math.floor(Math.random() * legal.length)])
   }
-  const r = await engine.search(fen, { depth: p.depth, multipv: p.topN, history: hist })
+  const r = await engine.search(fen, { depth: p.depth, multipv: p.topN, history: hist, rootMoves })
   if (!r.lines.length) return r.bestmove
   // capped, so the style tilts its choice but can't talk it into a much worse move
   const cap = styleMargin(elo, style) / 2
@@ -526,12 +528,13 @@ export async function botMove(
   fen: string,
   history?: GameHistory,
   clock?: BotClock,
+  rootMoves?: readonly string[],
 ): Promise<string | null> {
   const chess = new Chess(fen)
   if (!chess.moves().length) return null
   const book = bookMove(bot, chess, history?.moves.map((m) => m.san) ?? [])
-  if (book) return book
-  return playAtElo(engine, fen, bot.group === 'engine' ? FULL_STRENGTH.elo : bot.elo, history, clock, bot.playStyle)
+  if (book && (!rootMoves || rootMoves.includes(book))) return book
+  return playAtElo(engine, fen, bot.group === 'engine' ? FULL_STRENGTH.elo : bot.elo, history, clock, bot.playStyle, rootMoves)
 }
 
 /** Bots occasionally accept a draw when the position is level or worse for them. */

@@ -128,6 +128,8 @@
     "confirmResign": "¿Seguro que quieres abandonar?",
     "record": "Tu marcador: {{w}} V · {{d}} T · {{l}} D",
     "autoFlip": "Girar el tablero en cada turno",
+    "hexMode": "Aumentos Hex",
+    "hexModeHint": "Se aplica a la próxima partida. Elige un aumento en 1-3, 2-3 y 3-3.",
     "assistOpt": {
       "eval": "Barra de evaluación",
       "threats": "Flechas de amenaza",

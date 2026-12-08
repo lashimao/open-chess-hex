@@ -42,7 +42,7 @@ export class ChessRules implements GameRules<Move> {
 
   /** `startFen` keeps the position as it was asked for; chess.js may write it slightly differently */
   constructor(
-    readonly chess: Chess = new Chess(),
+    public chess: Chess = new Chess(),
     startFen?: string,
   ) {
     this.history = chess.history({ verbose: true })
@@ -306,8 +306,8 @@ const NO_HISTORY: Move[] = []
  * Chess (chess.js) on useRulesGame, plus what the chess screens need on top: chess.js's verbose
  * moves, playing by from/to (and from a browsed ply), loading a PGN and the chess.js game itself.
  */
-export function useGame(initialFen: string = START_FEN) {
-  const core = useRulesGame<ChessRules, Move[]>({ init: () => ChessRules.from(initialFen), extra: (g) => [...g.history] })
+export function useGame(initialFen: string = START_FEN, createRules?: () => ChessRules) {
+  const core = useRulesGame<ChessRules, Move[]>({ init: () => createRules?.() ?? ChessRules.from(initialFen), extra: (g) => [...g.history] })
   const { live, load, show, plyRef, push } = core
   const moves = core.extra ?? NO_HISTORY
 
@@ -386,6 +386,8 @@ export function useGame(initialFen: string = START_FEN) {
     loadPgn,
     replay,
     goto: core.goto,
+    get rules() { return live.current as ChessRules },
+    replaceRules: load,
   } satisfies GameState & Record<string, unknown>
 }
 

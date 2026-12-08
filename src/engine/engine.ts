@@ -1,5 +1,5 @@
 /**
- * Thin UCI client around Stockfish running in a Web Worker.
+ * Thin UCI client around the local Stockfish worker transport.
  * Jobs are serialized: a new search stops the running one first.
  */
 
@@ -19,6 +19,7 @@ export interface PvLine {
 
 export interface SearchResult {
   bestmove: string | null
+  ponder?: string
   lines: PvLine[]
   depth: number
 }
@@ -27,6 +28,7 @@ export interface SearchOptions {
   depth?: number
   movetime?: number
   multipv?: number
+  rootMoves?: readonly string[]
   /** UCI_Elo limiting (1320-3190) */
   elo?: number
   /** Skill Level 0-20 */
@@ -43,22 +45,32 @@ import { Chess } from 'chess.js'
 import { UciWorker } from './uci'
 import { fenTurn } from '../chess/util'
 
-const ENGINE_URL = `${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`
+const NATIVE = import.meta.env.VITE_OPEN_CHESS_NATIVE === '1'
+const ENGINE_URL = `${import.meta.env.BASE_URL}stockfish/${NATIVE ? 'native-stockfish.js' : 'stockfish-19-single.js'}`
+
+interface PonderSearch {
+  fen: string
+  movetime: number
+  result: Promise<SearchResult>
+}
 
 export class Engine {
   private uci = new UciWorker(ENGINE_URL, 'Stockfish')
   private ready: Promise<void>
   private queue: Promise<unknown> = Promise.resolve()
   private gen = 0
+  private pondering: PonderSearch | undefined
   private current: { multipv: number; elo?: number; skill?: number } = { multipv: 1 }
 
-  constructor() {
+  constructor(role: 'play' | 'analysis' = 'analysis') {
     this.ready = (async () => {
       this.send('uci')
-      await this.uci.waitFor((l) => l === 'uciok')
-      // phones with little memory get a smaller hash (several engines can be alive at once)
-      const lowMemory = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
-      this.send(`setoption name Hash value ${lowMemory ? 16 : 32}`)
+      await this.waitReady('uciok', NATIVE ? 3000 : 90000)
+      if (NATIVE) {
+        // Keep the native evaluation worker light while giving the opponent all CPUs.
+        this.send(`setoption name Threads value ${role === 'play' ? 'max' : '1'}`)
+      }
+      this.send(`setoption name Hash value ${NATIVE ? 128 : 32}`)
       await this.isReady()
     })()
     // callers see the failure through search(); this only keeps it from being reported as unhandled
@@ -74,9 +86,18 @@ export class Engine {
     this.uci.post(cmd)
   }
 
+  private async waitReady(line: string, timeout: number) {
+    try {
+      await this.uci.waitFor((l) => l === line, timeout)
+    } catch (error) {
+      this.uci.terminate(error instanceof Error ? error : new Error('Stockfish disconnected'))
+      throw error
+    }
+  }
+
   private async isReady() {
     this.send('isready')
-    await this.uci.waitFor((l) => l === 'readyok')
+    await this.waitReady('readyok', 2500)
   }
 
   /** Clears the hash for a new game; queued so it never lands in the middle of a search. */
@@ -93,11 +114,38 @@ export class Engine {
 
   /** Stops the running search (its promise resolves with partial results). */
   stop() {
+    this.pondering = undefined
     this.gen++
     this.send('stop')
   }
 
+  /** Search the predicted reply once while the human is on move. A bounded
+   * search cannot keep the command queue busy indefinitely. */
+  startPonder(fen: string, movetime: number, history: SearchOptions['history']) {
+    if (this.pondering?.fen === fen) return
+    this.stop()
+    const gen = this.gen
+    const result = this.queue.then(() => this.run(fen, { movetime, history }, gen))
+    const active = { fen, movetime, result }
+    this.pondering = active
+    this.queue = result.catch(() => undefined)
+    void result.catch(() => { if (this.pondering === active) this.pondering = undefined })
+  }
+
+  cancelPonder() {
+    if (this.pondering) this.stop()
+  }
+
   search(fen: string, opts: SearchOptions = {}): Promise<SearchResult> {
+    const active = this.pondering
+    if (!opts.rootMoves?.length && active && active.fen === fen && active.movetime === opts.movetime) {
+      this.pondering = undefined
+      const gen = this.gen
+      return active.result.then((r) => {
+        if (r.bestmove || gen !== this.gen) return r
+        return this.search(fen, opts)
+      })
+    }
     this.stop()
     const gen = this.gen
     const job = this.queue.then(() => this.run(fen, opts, gen))
@@ -109,7 +157,7 @@ export class Engine {
     await this.ready
     if (gen !== this.gen) return { bestmove: null, lines: [], depth: 0 }
     // Stockfish never reports more lines than there are legal moves
-    const multipv = Math.max(1, Math.min(opts.multipv ?? 1, legalMoveCount(fen)))
+    const multipv = Math.max(1, Math.min(opts.multipv ?? 1, opts.rootMoves?.length ?? legalMoveCount(fen)))
     if (multipv !== this.current.multipv) {
       this.send(`setoption name MultiPV value ${multipv}`)
       this.current.multipv = multipv
@@ -137,6 +185,8 @@ export class Engine {
     const lines = new Map<number, PvLine>()
     let lastDepth = 0
 
+    const shortSearch = opts.movetime !== undefined && opts.movetime <= 1000
+    const deadline = shortSearch ? opts.movetime! + 650 : undefined
     const done = this.uci
       .waitFor((l) => {
         if (l.startsWith('info') && l.includes(' pv ')) {
@@ -152,18 +202,30 @@ export class Engine {
           return false
         }
         return l.startsWith('bestmove')
-      })
+      }, deadline)
       .then((l): SearchResult => {
-        const bm = l.split(' ')[1]
-        return { bestmove: bm && bm !== '(none)' ? bm : null, lines: sortedLines(lines), depth: lastDepth }
+        const [, bm, marker, reply] = l.split(' ')
+        return { bestmove: bm && bm !== '(none)' ? bm : null, ponder: marker === 'ponder' ? reply : undefined,
+          lines: sortedLines(lines), depth: lastDepth }
       })
 
     const h = opts.history
     this.send(h?.moves.length ? `position fen ${h.startFen} moves ${h.moves.join(' ')}` : `position fen ${fen}`)
-    if (opts.movetime) this.send(`go movetime ${opts.movetime}${opts.depth ? ` depth ${opts.depth}` : ''}`)
-    else if (opts.depth) this.send(`go depth ${opts.depth}`)
-    else this.send('go infinite')
-    return done
+    const restricted = opts.rootMoves?.length ? ` searchmoves ${opts.rootMoves.join(' ')}` : ''
+    if (opts.movetime) this.send(`go movetime ${Math.max(1, Math.floor(opts.movetime))}${opts.depth ? ` depth ${opts.depth}` : ''}${restricted}`)
+    else if (opts.depth) this.send(`go depth ${opts.depth}${restricted}`)
+    else this.send(`go infinite${restricted}`)
+    const watchdog = shortSearch ? setTimeout(() => this.send('stop'), opts.movetime! + 120) : undefined
+    try {
+      return await done
+    } catch (error) {
+      this.uci.terminate(error instanceof Error ? error : new Error('Stockfish disconnected'))
+      const bestmove = lines.get(1)?.pv[0]
+      if (bestmove) return { bestmove, lines: sortedLines(lines), depth: lastDepth }
+      throw error
+    } finally {
+      clearTimeout(watchdog)
+    }
   }
 
   /** Terminates the worker; anything still waiting on it rejects instead of hanging. */
@@ -207,17 +269,17 @@ export function parseInfo(line: string, whiteToMove: boolean): PvLine | null {
 }
 
 /** `engine`, or a new one in its place when its worker has crashed. */
-export function healthyEngine(engine: Engine | null): Engine {
+export function healthyEngine(engine: Engine | null, role: 'play' | 'analysis' = 'analysis'): Engine {
   if (engine && !engine.failed) return engine
   // a crashed worker may still be alive (e.g. a load error): don't leave it running
   engine?.destroy()
-  return new Engine()
+  return new Engine(role)
 }
 
 let shared: Engine | null = null
 /** One engine instance for background work (bots, review). A crashed worker is replaced. */
 export function sharedEngine(): Engine {
-  shared = healthyEngine(shared)
+  shared = healthyEngine(shared, 'play')
   return shared
 }
 
