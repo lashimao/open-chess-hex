@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { APP_NAME } from './links'
 import { PageHeader, Panel } from './kit'
 
 /**
@@ -13,7 +14,7 @@ export function NotFound({ title, body, action }: { title?: string; body?: React
   const heading = title ?? t('common.notFoundTitle')
   // a passive effect runs after Layout's layout-effect title, so this one wins
   useEffect(() => {
-    document.title = `${heading} · Open Chess`
+    document.title = `${heading} · ${APP_NAME}`
   }, [heading, pathname])
   return (
     <div className="mx-auto max-w-2xl pb-8">

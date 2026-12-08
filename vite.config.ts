@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readdirSync, writeFileSync } from 'node:fs'
+import { APP_NAME } from './src/ui/links'
 
 // the defaults in src/settings.ts: only these are precached, the other sets cache when picked
 const DEFAULT_PIECES = 'staunty'
@@ -101,14 +102,13 @@ export default defineConfig({
       manifest: {
         // a stable identity, so a future change of start_url doesn't install a second app
         id: './',
-        name: 'Open Chess',
-        short_name: 'Open Chess',
-        description: 'Entrena ajedrez gratis: bots, revisión de partidas, puzzles, aperturas y lecciones.',
+        name: APP_NAME,
+        short_name: APP_NAME,
+        description: '用海克斯对战 Stockfish，支持棋局复盘、谜题和开局训练。',
         theme_color: '#262421',
         background_color: '#302e2b',
         display: 'standalone',
-        // the manifest text is Spanish; the app itself follows the user's language
-        lang: 'es',
+        lang: 'zh-CN',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

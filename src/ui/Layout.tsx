@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { DotsThreeOutline } from '@phosphor-icons/react'
 import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Logo } from './Logo'
+import { APP_NAME } from './links'
 import { AppIcon } from './AppIcon'
 import { BoardScreenSkeleton, HubSkeleton, useDismiss } from './kit'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -70,7 +71,7 @@ export function Layout() {
       <nav className="hidden w-[168px] shrink-0 flex-col overflow-y-auto bg-rail py-3 lg:flex" aria-label={t('nav.main')}>
         <Link to="/" className="mb-2 flex items-center gap-2 px-3 py-2">
           <Logo size={30} />
-          <span className="whitespace-nowrap text-lg font-extrabold">Open Chess</span>
+          <span className="whitespace-nowrap text-base font-extrabold">{APP_NAME}</span>
         </Link>
         {railTop.map((i) => (
           <RailLink key={i.to} item={i} current={i.to === current} />

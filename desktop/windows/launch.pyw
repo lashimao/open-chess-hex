@@ -100,5 +100,5 @@ if __name__ == "__main__":
         logging.basicConfig(filename=ROOT / "launch.log", encoding="utf-8")
         logging.exception("Open Chess launch failed")
         if os.name == "nt":
-            ctypes.windll.user32.MessageBoxW(None, "Open Chess 启动失败。", "Open Chess", 16)
+            ctypes.windll.user32.MessageBoxW(None, "海克斯国际象棋启动失败。", "海克斯国际象棋", 16)
         raise

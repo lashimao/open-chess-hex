@@ -11,7 +11,7 @@ import { moveNumberLabel } from '../moveNumber'
 import { loadTheme, type VideoGame, type VideoText } from './render'
 import { HiddenError, recordVideo, videoFormat, type VideoOptions } from './record'
 import type { VideoMode, VideoSpeed } from './timeline'
-import { WEB_ADDRESS } from '../../../ui/links'
+import { APP_NAME, WEB_ADDRESS } from '../../../ui/links'
 import { formatResult } from '../../../chess/util'
 
 
@@ -88,7 +88,7 @@ export function VideoExport({
       accuracy: (v) => t('review.video.accuracy', { value: fmtDecimal(v) }),
       moveNumber: (ply) => moveNumberLabel(ply, parsed.startFen, '…'),
       result: winner ? t('review.video.wins', { name: winner }) : game.result === '*' ? '' : t('review.video.draw'),
-      footer: 'Open Chess',
+      footer: APP_NAME,
       site: WEB_ADDRESS,
       vs: t('games.vs'),
     }

@@ -1,10 +1,10 @@
-# Open Chess Hex · 海克斯象棋
+# 海克斯国际象棋
 
 在 [网页版](https://lashimao.github.io/open-chess-hex/#/play/bot/stockfish?hex=1&color=w&tc=none) 直接对弈。Windows x64 安装程序在 [Releases](https://github.com/lashimao/open-chess-hex/releases)。
 
 这是 [Open Chess 0.13.1](https://github.com/jupiutrera/open-chess) 的独立衍生项目，保留棋盘、对弈、评估条、复盘、题库及设置。对 Stockfish 开启海克斯后，分别在 1-3、2-3、3-3 选择一张牌。每个槽位可刷新一次。效果按棋局与卡牌规则自动生效。
 
-- Windows 10/11 x64 安装后从桌面「Open Chess - 国际象棋」启动。随包提供原生 Stockfish 19 和 Python 运行时，使用系统中的 Edge 或 Chrome。已有 Open Chess Hex 安装沿用当前用户的棋盘设置和存档。
+- Windows 10/11 x64 安装后从桌面「海克斯国际象棋」启动。随包提供原生 Stockfish 19 和 Python 运行时，使用系统中的 Edge 或 Chrome。已有本项目安装沿用当前用户的棋盘设置和存档。
 - 网页在浏览器本机运行 Stockfish 19 完整网络的单线程 WASM。首次加载引擎约需下载 99 MB。每个浏览器独立保存设置和对局。手机也可在浏览器中添加到主屏幕。
 
 ## 构建

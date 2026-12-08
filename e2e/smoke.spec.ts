@@ -154,7 +154,7 @@ test('every page renders without errors', { tag: '@mobile' }, async ({ page }) =
     await page.goto(`/#${r}`)
     await expect(page.locator('main')).toBeVisible()
     if (h1) await expect(page.locator('main h1').first(), r).toHaveText(h1)
-    await expect(page).toHaveTitle(/Open Chess/)
+    await expect(page).toHaveTitle(/海克斯国际象棋/)
   }
   expect(errors).toEqual([])
 })
@@ -174,7 +174,7 @@ test('navigating names the tab and focuses the new heading', { tag: '@mobile' },
   await page.locator('nav a:visible', { hasText: /^Puzzles$/ }).click()
   await expect(page.locator('main h1')).toHaveText('Puzzles')
   await expect(page.locator('main h1')).toBeFocused()
-  await expect(page).toHaveTitle('Puzzles · Open Chess')
+  await expect(page).toHaveTitle('Puzzles · 海克斯国际象棋')
 })
 
 test('the league, the challenges and the variants are reached from the navigation', { tag: '@mobile' }, async ({ page }) => {

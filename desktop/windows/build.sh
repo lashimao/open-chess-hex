@@ -7,7 +7,7 @@ mkdir -p "$destination"
 destination="$(cd "$destination" && pwd)"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-release="v0.13.1-hex.6"
+release="v0.13.1-hex.7"
 payload="$stage/payload"
 mkdir -p "$payload/engine"
 
@@ -33,4 +33,4 @@ done
 env -u VITE_SUPABASE_URL -u VITE_SUPABASE_ANON_KEY VITE_OPEN_CHESS_NATIVE=1 npm run build
 mv dist "$payload/web"
 cd desktop/windows
-makensis -V2 "-DRELEASE=$release" "-DARTIFACT=$destination/Open-Chess-Hex-${release}-win-x64.exe" "-DPAYLOAD=$payload" installer.nsi
+makensis -V2 "-DRELEASE=$release" "-DARTIFACT=$destination/Hex-International-Chess-${release}-win-x64.exe" "-DPAYLOAD=$payload" installer.nsi

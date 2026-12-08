@@ -1,3 +1,6 @@
+海克斯国际象棋
+https://github.com/lashimao/open-chess-hex
+
 Open Chess 0.13.1 source commit 57d6f74e40cba246ad0ada2bd66c509386be02dd
 https://github.com/jupiutrera/open-chess/tree/57d6f74e40cba246ad0ada2bd66c509386be02dd
 Native Stockfish 19

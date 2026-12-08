@@ -17,7 +17,7 @@ import { CHALLENGE_BOTS } from '../play/standardBots'
 import { useLeague } from '../league/store'
 import { isProvisional } from '../league/league'
 import { VARIANTS } from '../variants/catalog'
-import { REPO_URL } from '../../ui/links'
+import { APP_NAME, REPO_URL } from '../../ui/links'
 import { formatResult } from '../../chess/util'
 import { GOAL_IDS, goalProgress } from '../goals/progress'
 
@@ -65,7 +65,7 @@ export function Home() {
     <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 lg:px-6 lg:pt-6">
       <div className="mb-5 flex items-center gap-3 lg:hidden">
         <Logo size={34} />
-        <span className="text-xl font-extrabold tracking-tight">Open Chess</span>
+        <span className="text-xl font-extrabold tracking-tight">{APP_NAME}</span>
       </div>
       <h1 className="mb-4 text-xl font-extrabold tracking-tight text-balance lg:text-2xl">{t('home.greeting')}</h1>
 

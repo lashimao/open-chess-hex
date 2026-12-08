@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { APP_NAME } from './links'
 import { routeTitle, titleFromHeading } from './routes'
 
 /**
@@ -60,7 +61,7 @@ function useScrollRestoration(main: RefObject<HTMLElement | null>) {
   }, [key, pathname, navType, main])
 }
 
-const titled = (name: string) => `${name} · Open Chess`
+const titled = (name: string) => `${name} · ${APP_NAME}`
 
 /**
  * A screen whose name is only known once it has loaded (a lesson) sets the tab title itself.
@@ -85,7 +86,7 @@ export function useRouteChange(main: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     // a key built from the URL (a variant's name) may not exist: fall back to the section's
     const key = routeTitle(pathname).find((k) => i18n.exists(k))
-    document.title = key ? titled(t(key)) : 'Open Chess'
+    document.title = key ? titled(t(key)) : APP_NAME
   }, [pathname, t, i18n])
 
   // screens named by their own data (a lesson) give the tab their h1, which may render after the code loads
