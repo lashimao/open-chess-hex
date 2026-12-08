@@ -18,6 +18,6 @@
 应用和 Windows 启动代码使用 [GPL-3.0-or-later](LICENSE)。上游的 [致谢、资产来源和功能文档](README.upstream.md) 随仓库保留。
 
 - 原生引擎的 [对应源码](https://github.com/official-stockfish/Stockfish/tree/sf_19) 与 [二进制发布](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19)
-- 浏览器引擎的 [对应源码和构建说明](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)
+- 浏览器引擎的 [对应源码和构建说明](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)。浏览器构建脚本移除了 npm Worker 的下载进度包装，保留原 WASM。
 - 随包未修改的 [Python 3.14.2](https://www.python.org/downloads/release/python-3142/) 运行时遵循 Python 软件基金会许可证
 - 原有 Fairy-Stockfish 的 [构建和源码入口](engines/fairy-stockfish/README.md)
