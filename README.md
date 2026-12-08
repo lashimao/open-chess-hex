@@ -1,6 +1,6 @@
 # Open Chess Hex · 海克斯象棋
 
-在 [网页版](https://lashimao.github.io/open-chess-hex/#/play?bot=stockfish&hex=1&color=w) 直接对弈。Windows x64 安装程序在 [Releases](https://github.com/lashimao/open-chess-hex/releases)。
+在 [网页版](https://lashimao.github.io/open-chess-hex/#/play/bot/stockfish?hex=1&color=w&tc=none) 直接对弈。Windows x64 安装程序在 [Releases](https://github.com/lashimao/open-chess-hex/releases)。
 
 这是 [Open Chess 0.13.1](https://github.com/jupiutrera/open-chess) 的独立衍生项目，保留棋盘、对弈、评估条、复盘、题库及设置。对 Stockfish 开启海克斯后，分别在 1-3、2-3、3-3 选择一张牌。每个槽位可刷新一次。效果按棋局与卡牌规则自动生效。
 
